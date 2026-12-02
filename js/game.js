@@ -46,9 +46,40 @@ function comment(p){let lead=[...race.horses].sort((a,b)=>b.progress-a.progress)
 function finishRace(){race.result=[...race.horses].sort((a,b)=>b.score-a.score);race.result.forEach((h,i)=>h.finish=i+1);let top=race.result.slice(0,3).map(h=>h.id),payout=0,detail=[];for(const t of race.tickets){let hit=false;if(t.type==='win')hit=t.selection[0]===top[0];if(t.type==='place')hit=top.includes(t.selection[0]);if(t.type==='quinella'||t.type==='wide')hit=t.selection.every(x=>top.slice(0,t.type==='wide'?3:2).includes(x));if(t.type==='exacta')hit=t.selection[0]===top[0]&&t.selection[1]===top[1];if(t.type==='trio')hit=t.selection.every(x=>top.includes(x));if(t.type==='trifecta')hit=t.selection.join('-')===top.join('-');if(hit){let odds=calcOdds(t,top);let pay=Math.max(100,Math.floor(t.stake*odds/10)*10);payout+=pay;detail.push(`${typeNames[t.type]} ${t.key}：${money(pay)}G`)}}
  save.balance+=payout;save.totalReturn+=payout;save.races++;if(payout>0)save.wins++;save.best=Math.max(save.best,payout);save.history.unshift({race:`${race.track[0]} ${race.name}`,winner:race.result[0].name,payout,date:new Date().toLocaleString('ja-JP')});save.history=save.history.slice(0,30);race.finished=true;running=false;saveNow();$('#commentary').textContent=`ゴール！ 1着は${race.result[0].name}。${race.result[0].event||'能力と適性を発揮しました。'}`;$('#resultPanel').innerHTML=`<h3>確定</h3>${race.result.slice(0,8).map((h,i)=>`<div class="result-row ${i<3?'top':''}"><b>${i+1}着</b><span>${h.id} ${h.name}</span><small>${h.event||'力を発揮'}</small></div>`).join('')}<h3>払戻</h3><p>${detail.length?detail.join('<br>'):'購入馬券の的中はありません。'}</p><p><b>合計 ${money(payout)}G</b></p>`;renderAll()}
 function calcOdds(t,top){if(t.type==='win')return race.horses.find(h=>h.id===top[0]).odds;if(t.type==='place')return Math.max(1.1,race.horses.find(h=>h.id===t.selection[0]).odds*.32);let probs=t.selection.map(id=>1/race.horses.find(h=>h.id===id).odds);let base=1/probs.reduce((a,b)=>a*b,1);let factor={quinella:.42,wide:.14,exacta:.8,trio:.36,trifecta:1.55}[t.type];return clamp(base*factor*returns[t.type],1.2,5000)}
-function drawTrack(){let c=$('#raceCanvas'),x=c.getContext('2d'),W=c.width,H=c.height;x.clearRect(0,0,W,H);x.fillStyle=race&&race.surface==='ダート'?'#b68b55':'#5f9e48';x.fillRect(0,0,W,H);x.fillStyle='#eee';x.fillRect(50,45,W-100,H-90);x.fillStyle=race&&race.surface==='ダート'?'#caa46d':'#78b45c';x.fillRect(65,60,W-130,H-120);x.strokeStyle='#fff';x.lineWidth=3;for(let i=0;i<5;i++){x.beginPath();x.moveTo(70,100+i*80);x.lineTo(W-70,100+i*80);x.stroke()}if(!race)return;race.horses.forEach((h,i)=>{let px=80+h.progress*(W-180),py=90+(i%6)*72+(i>=6?24:0);x.fillStyle=['#fff','#222','#e33','#2764d7','#ffd23f','#3a9d55','#f08fc7','#f39727','#86d6e8','#9b6bd3','#8b5a2b','#cad4d0'][i];x.beginPath();x.ellipse(px,py,15,9,0,0,Math.PI*2);x.fill();x.fillStyle='#111';x.font='bold 14px sans-serif';x.fillText(h.id,px-4,py+5)});x.fillStyle='#fff';x.fillRect(W-90,55,4,H-110);x.fillStyle='#111';x.fillText('GOAL',W-108,42)}
+function drawTrack(){
+ let c=$('#raceCanvas'),x=c.getContext('2d'),W=c.width,H=c.height;
+ x.clearRect(0,0,W,H);
+ if(!race){return}
+ const dirt=race.surface==='ダート';
+ x.fillStyle=dirt?'#466b3d':'#3e7e35';x.fillRect(0,0,W,H);
+ // Oval racecourse: outer rail, track, inner field
+ x.save();x.translate(W/2,H/2);
+ x.lineWidth=118;x.strokeStyle=dirt?'#c9a36c':'#76b55b';
+ x.beginPath();x.ellipse(0,0,W*.39,H*.32,0,0,Math.PI*2);x.stroke();
+ x.lineWidth=6;x.strokeStyle='#f7f7f2';
+ x.beginPath();x.ellipse(0,0,W*.445,H*.425,0,0,Math.PI*2);x.stroke();
+ x.beginPath();x.ellipse(0,0,W*.335,H*.215,0,0,Math.PI*2);x.stroke();
+ x.fillStyle='#38722f';x.beginPath();x.ellipse(0,0,W*.32,H*.20,0,0,Math.PI*2);x.fill();
+ x.fillStyle='#ffffffdd';x.font='bold 22px sans-serif';x.textAlign='center';
+ x.fillText(`${race.track[0]}競馬場`,0,-8);x.font='16px sans-serif';x.fillText(`${race.surface}${race.distance}m・${race.track[1]}回り`,0,18);
+ x.restore();
+ // finish line at right straight
+ const finishX=W*.89;x.strokeStyle='#fff';x.lineWidth=5;x.beginPath();x.moveTo(finishX,H*.31);x.lineTo(finishX,H*.69);x.stroke();
+ x.fillStyle='#fff';x.font='bold 17px sans-serif';x.textAlign='center';x.fillText('GOAL',finishX,H*.27);
+ const colors=['#fff','#222','#e33','#2764d7','#ffd23f','#3a9d55','#f08fc7','#f39727','#86d6e8','#9b6bd3','#8b5a2b','#cad4d0'];
+ race.horses.forEach((h,i)=>{
+   // Start at lower-right, travel clockwise one lap, finish at right side
+   const theta=Math.PI*.10+h.progress*Math.PI*2;
+   const lane=(i-5.5)*3.2;
+   const rx=W*.39+lane, ry=H*.32+lane*.45;
+   const px=W/2+rx*Math.cos(theta), py=H/2+ry*Math.sin(theta);
+   x.fillStyle=colors[i];x.strokeStyle='#222';x.lineWidth=1.5;
+   x.beginPath();x.ellipse(px,py,15,10,theta+Math.PI/2,0,Math.PI*2);x.fill();x.stroke();
+   x.fillStyle=i===1?'#fff':'#111';x.font='bold 13px sans-serif';x.textAlign='center';x.fillText(h.id,px,py+5);
+ });
+}
 function renderStats(){let rate=save.totalBet?save.totalReturn/save.totalBet*100:0;$('#statsCards').innerHTML=`<div class="stat">所持金<b>${money(save.balance)}G</b></div><div class="stat">回収率<b>${rate.toFixed(1)}%</b></div><div class="stat">的中レース<b>${save.wins}/${save.races}</b></div><div class="stat">最高払戻<b>${money(save.best)}G</b></div>`;$('#history').innerHTML=save.history.length?save.history.map(h=>`<div class="ticket-row"><span>${h.date}<br>${h.race}・1着 ${h.winner}</span><b>${money(h.payout)}G</b></div>`).join(''):'<p class="muted">まだ履歴はありません。</p>'}
 function saveNow(){localStorage.setItem('realDerbySave',JSON.stringify(save));$('#balance').textContent=money(save.balance);renderStats()}
-$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('active',x===b));$$('.view').forEach(v=>v.classList.toggle('active',v.id===b.dataset.view));if(b.dataset.view==='race')drawTrack()});$('#betType').onchange=()=>{selected=[];renderSelector()};$('#addTicket').onclick=addTicket;$('#buy').onclick=buy;$('#clearSlip').onclick=()=>{slip=[];renderSlip()};$('#newRace').onclick=()=>{if(running)return;if(race&&!race.finished&&!confirm('現在のレースを破棄しますか？購入済み馬券は返還されません。'))return;makeRace()};$('#startRace').onclick=startRace;
+$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('active',x===b));$$('.view').forEach(v=>v.classList.toggle('active',v.id===b.dataset.view));if(b.dataset.view==='race')drawTrack()});$('#easyBet').onclick=()=>{document.querySelector('[data-view="bet"]').click();$('#betType').value='win';selected=[];renderSelector()};$('#betType').onchange=()=>{selected=[];renderSelector()};$('#addTicket').onclick=addTicket;$('#buy').onclick=buy;$('#clearSlip').onclick=()=>{slip=[];renderSlip()};$('#newRace').onclick=()=>{if(running)return;if(race&&!race.finished&&!confirm('現在のレースを破棄しますか？購入済み馬券は返還されません。'))return;makeRace()};$('#startRace').onclick=startRace;
 $('#exportSave').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(save,null,2)],{type:'application/json'}));a.download='REAL_DERBY_save.json';a.click();URL.revokeObjectURL(a.href)};$('#importSave').onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(typeof d.balance!=='number')throw 0;save=d;saveNow();alert('読み込みました。')}catch{alert('対応するセーブデータではありません。')}};r.readAsText(f)};$('#resetSave').onclick=()=>{if(confirm('全成績を初期化しますか？')){localStorage.removeItem('realDerbySave');location.reload()}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./service-worker.js').catch(()=>{});makeRace();
