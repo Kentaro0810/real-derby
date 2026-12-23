@@ -24,14 +24,14 @@ let now=performance.now(),prev=now,fin=0;
 const pr=programs[meetingRace-1],surf=pr[1]==='芝'?'turf':'dirt',dist=pr[3];
 const front=horses.filter(h=>h.style.includes('逃げ')||h.style==='先行').length;
 const paceType=front>=6?'ハイペース':front<=3?'スローペース':'平均ペース';
-const paceCost=front>=6?1.28:front<=3?.83:1;
+const paceCost=front>=6?1.28:front<=3?.83:1;const raceTempo=rnd(.94,1.07);const escapeCount=horses.filter(h=>h.style.includes('逃げ')).length;
 horses.forEach(h=>{const a=h.abilities,ap=h.aptitudes;
 const ability=a.speed*.23+a.stamina*.14+a.acceleration*.15+a.sustain*.13+a.power*.06+a.grit*.05+a.stability*.04+a.start*.04+ap[surf]*.08+ap[dist]*.08;
 const form=clamp((h.condition-1)*90,-4,4)+(h.training-75)*.085+(h.paddock-75)*.075-(h.fatigue||0)*.08;
 const uncertainty=(1.30-a.stability/260);
 h.raceRating=ability+form+rnd(-7.5,7.5)*uncertainty;
 h.surge=rnd(.965,1.035);h.delay=Math.random()<(100-a.start)/480?rnd(.4,.95):rnd(0,.13);
-h.p=0;h.prevP=0;h.v=0;h.finish=null;h.finishTime=null;h.tieBreaker=Math.random();h.event=h.delay>.35?'出遅れ':'';h.traffic=Math.random();h.energy=1;
+h.p=0;h.prevP=0;h.v=0;h.finish=null;h.finishTime=null;h.tieBreaker=Math.random();h.event=h.delay>.35?'出遅れ':'';h.traffic=Math.random();h.energy=1;h.lane=rnd(-1,1);h.kick=rnd(.975,1.035);h.rhythm=rnd(.98,1.02);h.moveAt=rnd(.64,.79);h.trouble=Math.random()<.10;h.troubleAt=rnd(.40,.77);h.troubleDone=false;h.duel=escapeCount>1&&h.style.includes('逃げ');
 });
 function frame(t){let dt=Math.min(.034,(t-prev)/1000);prev=t;let raw=(t-now)/30000;
 const live=[...horses].sort((a,b)=>b.p-a.p||b.v-a.v||a.tieBreaker-b.tieBreaker);
@@ -45,22 +45,22 @@ else if(style==='先行')phase=r<.30?1.075:r<.70?1.025:1.015;
 else if(style==='差し'||style==='好位差し')phase=r<.30?.955:r<.68?.993:1.075;
 else if(style==='追込')phase=r<.35?.925:r<.68?.975:1.135;
 else phase=r<.65?1:1.045;
-let effort=leader?paceCost:1;
+let effort=leader?paceCost*raceTempo:1;const duelCost=h.duel?Math.max(0,escapeCount-1)*.055:0;
 const endurance=(a.stamina*.65+a.sustain*.35)/100;
-const tired=r>.60?Math.pow((r-.60)/.40,1.5)*(1-endurance)*.17*effort:0;
-const latePower=r>.65?(a.acceleration*.45+a.grit*.30+a.sustain*.25-75)/1100:0;
-const traffic=r>.55&&r<.80&&h.liveRank>4&&h.traffic<.20?-.014:0;
+const tired=r>.54?Math.pow((r-.54)/.46,1.4)*(1-endurance)*(.19+duelCost)*effort:0;
+const latePower=r>h.moveAt?(a.acceleration*.45+a.grit*.30+a.sustain*.25-75)/1100*h.kick:0;
+const boxed=r>.55&&r<.81&&h.liveRank>4&&h.traffic<.20;const traffic=boxed?-.018:0;const trouble=h.trouble&&r>h.troubleAt&&r<h.troubleAt+.045?-.032:0;if(trouble&&!h.troubleDone){h.troubleDone=true;if(!h.event)h.event='一時的に進路が狭くなる';}
 if(traffic&&!h.event)h.event='進路取りに苦戦';
-const grit=r>.86&&h.liveRank<=5?(a.grit-75)/1200:0;
-const target=.0330*(1+clamp((h.raceRating-76)*.008,-.23,.23))*phase*h.surge*(1-tired+latePower+traffic+grit);
+const grit=r>.86&&h.liveRank<=5?(a.grit-75)/1200:0;const outerLoss=r>.20&&r<.88?Math.max(0,h.lane)*.006:0;const tactical=leader&&r<.65?(raceTempo-1)*.17:!leader&&r>.72?(raceTempo-1)*.12:0;
+const target=.0330*(1+clamp((h.raceRating-76)*.008,-.23,.23))*phase*h.surge*h.rhythm*(1-tired+latePower+traffic+trouble+grit-outerLoss+tactical);
 const response=clamp((a.acceleration+40)/190,.50,.75);
 h.v+=(target-h.v)*Math.min(1,response*dt*9);
 const before=h.p;h.prevP=before;h.p+=Math.max(.015,h.v)*dt;
 if(h.p>=1){const fraction=clamp((1-before)/Math.max(.000001,h.p-before),0,1);h.finishTime=t-dt*1000+fraction*dt*1000;h.p=1;h.finish=++fin;}
 });
 draw();const lead=[...horses].sort((a,b)=>b.p-a.p||b.v-a.v)[0];
-const phase=raw<.12?'start':raw<.35?'early':raw<.68?'middle':raw<.86?'late':'final';
-commentEl.textContent=phase==='start'?`スタート！ ${paceType}の展開。`:phase==='early'?`${lead.name}が先頭、先行争いが続きます。`:phase==='middle'?`中盤、${lead.name}が先頭。各馬のスタミナが鍵。`:phase==='late'?`勝負どころ！ 後方勢が進出します！`:`最後の直線！ ${lead.name}が先頭、追い比べ！`;
+const phase=raw<.12?'start':raw<.35?'early':raw<.68?'middle':raw<.86?'late':'final';const chase=[...horses].sort((a,b)=>b.p-a.p||b.v-a.v)[1];
+commentEl.textContent=phase==='start'?`スタート！ ${paceType}の展開。`:phase==='early'?`${lead.name}が先頭、先行争いが続きます。`:phase==='middle'?`中盤、${lead.name}が先頭。各馬のスタミナが鍵。`:phase==='late'?`勝負どころ！ 後方勢が進出します！`:`最後の直線！ ${lead.name}が先頭、${chase.name}が追う！`;
 if(fin<horses.length&&raw<1.55)requestAnimationFrame(frame);else finishRace();
 }requestAnimationFrame(frame)
 }
